@@ -160,8 +160,8 @@ export DZECK_KEY_PASSWORD='password-key-anda'
 
 | APK | Path |
 |-----|------|
-| Universal (semua perangkat, tetap arm64 native) | `app/build/outputs/apk/universal/release/app-universal-release.apk` |
-| arm64-v8a | `app/build/outputs/apk/arm64-v8a/release/app-arm64-v8a-release.apk` |
+| Universal (semua perangkat, tetap arm64 native) | `app/build/outputs/apk/release/app-universal-release.apk` |
+| arm64-v8a | `app/build/outputs/apk/release/app-arm64-v8a-release.apk` |
 
 ### Fallback signing debug (otomatis)
 

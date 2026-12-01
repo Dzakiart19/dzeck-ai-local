@@ -86,34 +86,50 @@ jobs:
       - name: Build release APKs
         run: ./gradlew assembleRelease --stacktrace
 
+      # Splits with a single ABI put both APKs in apk/release/ (not per-ABI
+      # subfolders). Copy them into dist/ with versioned names for publishing.
+      - name: Collect versioned APKs
+        run: |
+          set -euo pipefail
+          APK_DIR=app/build/outputs/apk/release
+          APKS=$(find "$APK_DIR" -name '*.apk')
+          if [ -z "$APKS" ]; then
+            echo "ERROR: no APK produced under $APK_DIR" >&2
+            exit 1
+          fi
+          mkdir -p dist
+          VER="${GITHUB_REF_NAME:-local}"
+          cp "$APK_DIR/app-universal-release.apk" "dist/dzeck-ai-${VER}-universal-release.apk"
+          cp "$APK_DIR/app-arm64-v8a-release.apk" "dist/dzeck-ai-${VER}-arm64-release.apk"
+          ls -la dist/
+
       - name: Verify APK signatures
         run: |
+          set -euo pipefail
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           echo "using apksigner: $APKSIGNER"
-          for apk in app/build/outputs/apk/*/release/*.apk; do
+          for apk in dist/*.apk; do
             echo "== $apk"
-            "$APKSIGNER" verify --print-certs "$apk" | head -4
+            "$APKSIGNER" verify --print-certs "$apk"
           done
 
       - name: Upload universal release APK (artifact)
         uses: actions/upload-artifact@v4
         with:
           name: dzeck-ai-local-universal-release
-          path: app/build/outputs/apk/universal/release/app-universal-release.apk
+          path: app/build/outputs/apk/release/app-universal-release.apk
 
       - name: Upload arm64-v8a release APK (artifact)
         uses: actions/upload-artifact@v4
         with:
           name: dzeck-ai-local-arm64-v8a-release
-          path: app/build/outputs/apk/arm64-v8a/release/app-arm64-v8a-release.apk
+          path: app/build/outputs/apk/release/app-arm64-v8a-release.apk
 
-      # On tag pushes, publish the APKs to a GitHub Release as well so they
+      # On tag pushes, publish the versioned APKs to a GitHub Release so they
       # are easy to download without visiting the Actions tab.
       - name: Publish GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            app/build/outputs/apk/universal/release/app-universal-release.apk
-            app/build/outputs/apk/arm64-v8a/release/app-arm64-v8a-release.apk
+          files: dist/*.apk
           generate_release_notes: true
