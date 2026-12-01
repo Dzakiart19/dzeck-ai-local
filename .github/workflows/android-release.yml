@@ -65,6 +65,13 @@ jobs:
           fi
           chmod +x gradlew
 
+      # Pre-install the pinned NDK and CMake up-front so parallel runs do not
+      # race on AGP's implicit auto-install of the same SDK packages.
+      - name: Pre-install pinned NDK and CMake
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+          echo "NDK + CMake installed:" && ls "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
+
       # Sign the release with the project keystore (from repo secrets).
       - name: Decode release keystore
         env:
