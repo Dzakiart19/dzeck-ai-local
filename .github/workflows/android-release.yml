@@ -1,0 +1,111 @@
+# =====================================================================
+# DZECK AI LOCAL - Android Release Build
+#
+# Produces signed release APKs (universal + arm64-v8a) on every push of
+# a v* tag, or on manual dispatch. Publishing flow:
+#
+#   - Push to main / manual dispatch -> signed APKs as Actions artifacts.
+#   - Push tag vX.Y.Z                -> same build + a GitHub Release
+#                                       with both APKs attached.
+#
+# Signing reads these repository secrets
+# (Settings > Secrets and variables > Actions):
+#   DZECK_KEYSTORE_BASE64    base64 content of dzeck-release.jks
+#   DZECK_KEYSTORE_PASSWORD  keystore password
+#   DZECK_KEY_ALIAS          key alias (dzeck)
+#   DZECK_KEY_PASSWORD       password of that key
+#
+# When the secrets are absent the build still succeeds and falls back to
+# the debug keystore (see app/build.gradle.kts).
+# =====================================================================
+name: Android Release Build
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-release:
+    name: Build release APKs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.9"
+
+      # Safety net: regenerate the wrapper if it is ever missing from the
+      # repository, then use it for the build.
+      - name: Ensure Gradle wrapper exists
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 8.9
+          fi
+          chmod +x gradlew
+
+      # Sign the release with the project keystore (from repo secrets).
+      - name: Decode release keystore
+        env:
+          DZECK_KEYSTORE_BASE64: ${{ secrets.DZECK_KEYSTORE_BASE64 }}
+          DZECK_KEYSTORE_PASSWORD: ${{ secrets.DZECK_KEYSTORE_PASSWORD }}
+          DZECK_KEY_ALIAS: ${{ secrets.DZECK_KEY_ALIAS }}
+          DZECK_KEY_PASSWORD: ${{ secrets.DZECK_KEY_PASSWORD }}
+        run: |
+          if [ -z "$DZECK_KEYSTORE_BASE64" ]; then
+            echo "No keystore secret set - release APKs will be signed with the debug keystore."
+            exit 0
+          fi
+          echo "$DZECK_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/dzeck-release.jks"
+          echo "DZECK_KEYSTORE_PATH=$RUNNER_TEMP/dzeck-release.jks" >> "$GITHUB_ENV"
+          echo "DZECK_KEYSTORE_PASSWORD=$DZECK_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "DZECK_KEY_ALIAS=$DZECK_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "DZECK_KEY_PASSWORD=$DZECK_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build release APKs
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Verify APK signatures
+        run: |
+          for apk in app/build/outputs/apk/*/release/*.apk; do
+            echo "== $apk"
+            $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs "$apk" | head -4
+          done
+
+      - name: Upload universal release APK (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dzeck-ai-local-universal-release
+          path: app/build/outputs/apk/universal/release/app-universal-release.apk
+
+      - name: Upload arm64-v8a release APK (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dzeck-ai-local-arm64-v8a-release
+          path: app/build/outputs/apk/arm64-v8a/release/app-arm64-v8a-release.apk
+
+      # On tag pushes, publish the APKs to a GitHub Release as well so they
+      # are easy to download without visiting the Actions tab.
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            app/build/outputs/apk/universal/release/app-universal-release.apk
+            app/build/outputs/apk/arm64-v8a/release/app-arm64-v8a-release.apk
+          generate_release_notes: true

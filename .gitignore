@@ -1,0 +1,21 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+/app/build/
+.kotlin/
+
+/app/src/main/cpp/build/
+
+# Keystores must never be committed.
+*.jks
+*.keystore
+
+# Do not commit binaries.
+*.apk
+*.aab
