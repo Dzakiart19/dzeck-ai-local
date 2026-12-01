@@ -28,6 +28,10 @@ on:
       - "v*"
   workflow_dispatch:
 
+# Needed by the "Publish GitHub Release" step (creating releases/uploads).
+permissions:
+  contents: write
+
 jobs:
   build-release:
     name: Build release APKs
