@@ -42,8 +42,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # No setup-android step needed: GitHub-hosted ubuntu runners ship with
+      # an Android SDK at $ANDROID_HOME (licenses pre-accepted). AGP fetches
+      # anything missing (platform 35, build-tools, CMake, pinned NDK
+      # 26.1.10909125) automatically during the build.
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v3
@@ -82,9 +84,11 @@ jobs:
 
       - name: Verify APK signatures
         run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          echo "using apksigner: $APKSIGNER"
           for apk in app/build/outputs/apk/*/release/*.apk; do
             echo "== $apk"
-            $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs "$apk" | head -4
+            "$APKSIGNER" verify --print-certs "$apk" | head -4
           done
 
       - name: Upload universal release APK (artifact)
